@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模板库 · 侧栏</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  :root{
+    --bg:#ffffff; --fg:#1f2328; --muted:#6b7280; --line:#e5e7eb;
+    --accent:#0f6cbd; --accent-soft:#eaf3fc; --danger:#b42318; --radius:8px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    color:var(--fg);background:var(--bg);display:flex;flex-direction:column;
+  }
+  header{padding:10px 12px 6px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:5}
+  .brand{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px;margin-bottom:8px}
+  .pill{font-weight:400;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 7px}
+  .pill.ok{color:#067647;border-color:#abefc6;background:#ecfdf3}
+  .pill.warn{color:#b54708;border-color:#fedf89;background:#fffaeb}
+  input[type=text],input[type=search],textarea{
+    width:100%;font:inherit;color:inherit;background:#fff;border:1px solid var(--line);
+    border-radius:6px;padding:6px 8px;outline:none
+  }
+  input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+  nav{display:flex;gap:2px;padding:8px 12px 0;border-bottom:1px solid var(--line);background:#fff}
+  nav button{
+    font:inherit;border:0;background:none;color:var(--muted);padding:6px 10px;cursor:pointer;
+    border-bottom:2px solid transparent;margin-bottom:-1px
+  }
+  nav button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+  main{flex:1;overflow:auto;padding:10px 12px 24px}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .card{
+    border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;cursor:pointer;background:#fff;
+    transition:border-color .12s,background .12s
+  }
+  .card:hover{border-color:#c7d7ea;background:#fbfdff}
+  .card .top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .card .name{font-weight:600;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tag{font-size:11px;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:0 5px;white-space:nowrap;flex:none}
+  .card .prev{color:var(--muted);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .card .meta{margin-top:3px;font-size:11px;color:#98a2b3}
+  .empty{color:var(--muted);text-align:center;padding:28px 8px}
+  .row{display:flex;gap:6px;align-items:center}
+  .btn{
+    font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer
+  }
+  .btn:hover{border-color:#c7d7ea;background:#fbfdff}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#115ea3}
+  .btn.danger{color:var(--danger);border-color:#f3d5d2}
+  .btn.sm{padding:2px 7px;font-size:12px}
+  .toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
+  .toolbar .btn{flex:0 0 auto}
+  .toolbar .hint{color:var(--muted);font-size:11px;min-width:0}
+  .field{margin-bottom:10px}
+  .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+  .sheet{
+    position:fixed;inset:0;background:rgba(16,24,40,.38);display:flex;align-items:flex-end;z-index:20
+  }
+  .sheet .inner{
+    background:#fff;width:100%;max-height:88%;overflow:auto;border-radius:12px 12px 0 0;padding:12px 14px 0;
+    box-shadow:0 -8px 24px rgba(16,24,40,.16)
+  }
+  .actions{
+    position:sticky;bottom:0;background:#fff;display:flex;gap:8px;justify-content:flex-end;
+    padding:10px 0 12px;border-top:1px solid var(--line);margin-top:6px
+  }
+  .sheet h3{margin:0 0 10px;font-size:13px}
+  .toast{
+    position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#101828;color:#fff;
+    padding:7px 12px;border-radius:6px;font-size:12px;z-index:40;max-width:88%;text-align:center
+  }
+  .divider{height:1px;background:var(--line);margin:12px 0}
+  .kbd{font-family:Consolas,monospace;background:#f4f5f7;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px}
+  footer{padding:6px 12px;border-top:1px solid var(--line);color:#98a2b3;font-size:11px;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">模板库 <span id="mode" class="pill">连接中</span></div>
+  <input id="q" type="search" placeholder="搜索模板或片段…">
+</header>
+
+<nav>
+  <button data-tab="tpl" class="on">模板</button>
+  <button data-tab="snip">片段</button>
+  <button data-tab="edit">维护</button>
+</nav>
+
+<main>
+  <section id="view-tpl">
+    <div class="toolbar"><span class="hint" id="tplCount"></span><span class="hint">点一下插入光标处</span></div>
+    <div id="tplList" class="list"></div>
+  </section>
+
+  <section id="view-snip" hidden>
+    <div class="toolbar"><span class="hint" id="snipCount"></span><span class="hint">短句，直接插入</span></div>
+    <div id="snipList" class="list"></div>
+  </section>
+
+  <section id="view-edit" hidden>
+    <div class="toolbar"><span class="hint">增删改都在这里，保存后立即生效</span></div>
+    <button class="btn primary" id="btnNew" style="width:100%;margin-bottom:8px">+ 新建模板 / 片段</button>
+    <div id="editList" class="list"></div>
+    <div class="divider"></div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn sm" id="btnExport">导出 JSON</button>
+      <button class="btn sm" id="btnImport">导入 JSON</button>
+      <button class="btn sm danger" id="btnReset">恢复默认</button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span id="storageInfo">本地存储</span>
+  <span>v1.0</span>
+</footer>
+
+<script src="seed.js"></script>
+<script>
+"use strict";
+
+/* ---------------- 基础设施 ---------------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const TOKEN_RE = /\{([A-Z0-9][A-Z0-9 _\/.:\-]*)\}/g;
+const KEY = "tpl.v1";
+const MULTILINE_HINT = /AGENT|DETAIL|ADDRESS|REMARK|NOTE|COMMENT|DESC/i;
+
+const state = { items: [], tab: "tpl", q: "", editor: null, fill: null, fillValues: {} };
+
+const uid = () => "t" + Math.random().toString(36).slice(2, 9);
+const inOffice = () => {
+  try { return typeof Office !== "undefined" && !!Office.context && !!Office.context.mailbox && !!Office.context.mailbox.item; }
+  catch (e) { return false; }
+};
+const isCompose = () => inOffice() && !!Office.context.mailbox.item.body;
+
+function toast(msg, ms = 1800) {
+  let t = $("#toast");
+  if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "toast"; document.body.appendChild(t); }
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+/* ---------------- 存取 ---------------- */
+function loadItems() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) {}
+  if (!raw && inOffice()) {
+    try { const r = Office.context.roamingSettings.get("tplData"); if (r) raw = r; } catch (e) {}
+  }
+  if (raw) { try { state.items = JSON.parse(raw) || []; } catch (e) { state.items = []; } }
+  if (!state.items.length) {
+    state.items = (window.SEED || []).map(x => ({ ...x, id: uid() }));
+    state.items.forEach(it => { it.kind = it.kind || "tpl"; });
+    saveItems();
+  }
+  state.items.forEach(it => { if (!it.id) it.id = uid(); it.kind = it.kind || "tpl"; });
+}
+
+function saveItems() {
+  const raw = JSON.stringify(state.items);
+  try { localStorage.setItem(KEY, raw); } catch (e) {}
+  if (inOffice()) {
+    try {
+      Office.context.roamingSettings.set("tplData", raw);
+      Office.context.roamingSettings.saveAsync(() => {});
+    } catch (e) {}
+  }
+  updateStorageInfo(raw.length);
+}
+
+function updateStorageInfo(len) {
+  if (len === undefined) { try { len = (localStorage.getItem(KEY) || "").length; } catch (e) { len = 0; } }
+  const kb = (len / 1024).toFixed(1);
+  const cap = inOffice() ? 32 : 5120;
+  $("#storageInfo").textContent = `已用 ${kb} KB / ${cap} KB`;
+  $("#storageInfo").style.color = len / 1024 > cap * 0.8 ? "#b42318" : "";
+}
+
+/* ---------------- 渲染 ---------------- */
+function tokensOf(body) {
+  const out = []; const seen = new Set();
+  String(body || "").replace(TOKEN_RE, (m, k) => { if (!seen.has(k)) { seen.add(k); out.push(k); } return m; });
+  return out;
+}
+const previewOf = body => String(body || "").split("\n").find(l => l.trim()) || "";
+const filtered = () => {
+  const q = state.q.trim().toLowerCase();
+  return state.items.filter(it =>
+    it.kind === (state.tab === "snip" ? "snip" : "tpl") &&
+    (!q || (it.name + " " + (it.tag || "") + " " + it.body).toLowerCase().includes(q))
+  );
+};
+
+function cardHtml(it) {
+  const n = tokensOf(it.body).length;
+  return `<div class="card" data-id="${it.id}">
+    <div class="top">
+      ${it.tag ? `<span class="tag">${esc(it.tag)}</span>` : ""}
+      <span class="name">${esc(it.name)}</span>
+    </div>
+    <div class="prev">${esc(previewOf(it.body))}</div>
+    <div class="meta">${n ? n + " 个待填字段" : "直接插入"}${it.subject ? " · 带主题" : ""}</div>
+  </div>`;
+}
+
+function render() {
+  const tpl = state.items.filter(x => x.kind !== "snip");
+  const snip = state.items.filter(x => x.kind === "snip");
+  $("#tplCount").textContent = `${tpl.length} 条模板`;
+  $("#snipCount").textContent = `${snip.length} 条片段`;
+
+  const list = filtered();
+  const box = state.tab === "snip" ? $("#snipList") : $("#tplList");
+  box.innerHTML = list.length ? list.map(cardHtml).join("")
+    : `<div class="empty">${state.q ? "没有匹配的内容" : "这里还是空的，去“维护”里加一条"}</div>`;
+
+  if (state.tab === "edit") {
+    $("#editList").innerHTML = state.items.map(it => `
+      <div class="card" style="cursor:default">
+        <div class="top">
+          <span class="tag">${it.kind === "snip" ? "片段" : "模板"}</span>
+          ${it.tag ? `<span class="tag">${esc(it.tag)}</span>` : ""}
+          <span class="name">${esc(it.name)}</span>
+        </div>
+        <div class="prev">${esc(previewOf(it.body))}</div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn sm" data-act="edit" data-id="${it.id}">编辑</button>
+          <button class="btn sm danger" data-act="del" data-id="${it.id}">删除</button>
+        </div>
+      </div>`).join("") || `<div class="empty">暂无内容</div>`;
+  }
+  updateStorageInfo();
+}
+
+/* ---------------- 插入 ---------------- */
+function bodyToHtml(body, vals) {
+  return String(body || "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map(line =>
+      esc(line).replace(TOKEN_RE, (m, k) => {
+        const v = vals && vals[k];
+        return v ? esc(v).replace(/\n/g, "<br>") : m;
+      })
+    )
+    .join("<br>");
+}
+
+function insert(item, vals) {
+  const html = bodyToHtml(item.body, vals || {});
+  if (!isCompose()) { toast("浏览器预览模式：未连接 Outlook，不会真的插入", 2400); return; }
+  const mail = Office.context.mailbox.item;
+  mail.body.setSelectedDataAsync(html, { coercionType: Office.CoercionType.Html }, res => {
+    if (res.status !== Office.AsyncResultStatus.Succeeded) {
+      toast("插入失败：" + (res.error && res.error.message || "未知错误"), 3000); return;
+    }
+    toast("已插入正文");
+    if (item.subject) {
+      mail.subject.setAsync(item.subject, () => {});
+    }
+  });
+}
+
+/* ---------------- 填字段 ---------------- */
+function openFill(item) {
+  const toks = tokensOf(item.body);
+  if (!toks.length) { insert(item, {}); return; }
+  const last = state.fillValues[item.id] || {};
+  state.fill = item;
+  const inner = `<h3>${esc(item.name)}</h3>` + toks.map(k => `
+    <div class="field">
+      <label>${esc(k)}</label>
+      ${MULTILINE_HINT.test(k)
+        ? `<textarea rows="3" data-k="${esc(k)}">${esc(last[k] || "")}</textarea>`
+        : `<input type="text" data-k="${esc(k)}" value="${esc(last[k] || "")}">`}
+    </div>`).join("") + `
+    <div class="actions">
+      <button class="btn" id="fillCancel">取消</button>
+      <button class="btn primary" id="fillOk">插入正文</button>
+    </div>`;
+  showSheet(inner);
+  $("#fillCancel").onclick = closeSheet;
+  $("#fillOk").onclick = () => {
+    const vals = {};
+    document.querySelectorAll("#sheet [data-k]").forEach(el => { vals[el.dataset.k] = el.value.trim(); });
+    state.fillValues[item.id] = vals;
+    closeSheet();
+    insert(item, vals);
+  };
+  const first = document.querySelector("#sheet [data-k]");
+  if (first) setTimeout(() => first.focus(), 60);
+}
+
+/* ---------------- 编辑器 ---------------- */
+function openEditor(item) {
+  const it = item || { id: uid(), name: "", tag: "SSAS", kind: "tpl", subject: "", body: "" };
+  state.editor = it;
+  const inner = `<h3>${item ? "编辑" : "新建"}</h3>
+    <div class="field"><label>名称</label><input type="text" id="eName" value="${esc(it.name)}"></div>
+    <div class="field"><label>标签</label><input type="text" id="eTag" value="${esc(it.tag || "")}"></div>
+    <div class="field"><label>类型</label>
+      <select id="eKind" style="width:100%;padding:6px;border:1px solid var(--line);border-radius:6px">
+        <option value="tpl"${it.kind !== "snip" ? " selected" : ""}>模板（整封）</option>
+        <option value="snip"${it.kind === "snip" ? " selected" : ""}>片段（短句）</option>
+      </select>
+    </div>
+    <div class="field"><label>主题（可留空，留空则不动主题）</label><input type="text" id="eSubject" value="${esc(it.subject || "")}"></div>
+    <div class="field"><label>正文（用 <span class="kbd">{字段名}</span> 做占位，会自动生成填写表单）</label>
+      <textarea id="eBody" rows="10">${esc(it.body)}</textarea></div>
+    <div class="actions">
+      <button class="btn" id="eCancel">取消</button>
+      <button class="btn primary" id="eSave">保存</button>
+    </div>`;
+  showSheet(inner);
+  $("#eCancel").onclick = closeSheet;
+  $("#eSave").onclick = () => {
+    const name = $("#eName").value.trim();
+    const body = $("#eBody").value.replace(/\r\n/g, "\n");
+    if (!name) { toast("名称不能为空"); return; }
+    if (!body.trim()) { toast("正文不能为空"); return; }
+    const data = {
+      id: it.id, name, tag: $("#eTag").value.trim(),
+      kind: $("#eKind").value, subject: $("#eSubject").value.trim(), body
+    };
+    const i = state.items.findIndex(x => x.id === it.id);
+    if (i >= 0) state.items[i] = data; else state.items.push(data);
+    saveItems(); closeSheet(); render();
+    toast("已保存");
+  };
+}
+
+/* ---------------- Sheet ---------------- */
+function showSheet(html) {
+  let s = $("#sheet");
+  if (!s) {
+    s = document.createElement("div"); s.id = "sheet"; s.className = "sheet";
+    s.innerHTML = `<div class="inner"></div>`;
+    s.addEventListener("click", e => { if (e.target === s) closeSheet(); });
+    document.body.appendChild(s);
+  }
+  s.querySelector(".inner").innerHTML = html;
+  s.hidden = false;
+}
+function closeSheet() { const s = $("#sheet"); if (s) s.hidden = true; }
+
+/* ---------------- 事件 ---------------- */
+document.querySelector("nav").addEventListener("click", e => {
+  const b = e.target.closest("button[data-tab]"); if (!b) return;
+  state.tab = b.dataset.tab;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  ["tpl", "snip", "edit"].forEach(t => { $("#view-" + t).hidden = t !== state.tab; });
+  render();
+});
+
+$("#q").addEventListener("input", e => { state.q = e.target.value; render(); });
+
+["#tplList", "#snipList"].forEach(sel => {
+  $(sel).addEventListener("click", e => {
+    const c = e.target.closest(".card"); if (!c) return;
+    const it = state.items.find(x => x.id === c.dataset.id); if (!it) return;
+    if (it.kind === "snip") insert(it, {}); else openFill(it);
+  });
+});
+
+$("#editList").addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const it = state.items.find(x => x.id === b.dataset.id);
+  if (b.dataset.act === "edit") openEditor(it);
+  if (b.dataset.act === "del") {
+    if (!confirm(`删除「${it.name}」？`)) return;
+    state.items = state.items.filter(x => x.id !== it.id);
+    saveItems(); render();
+  }
+});
+
+$("#btnNew").onclick = () => openEditor(null);
+
+$("#btnExport").onclick = () => {
+  const json = JSON.stringify(state.items, null, 2);
+  showSheet(`<h3>导出（全选复制）</h3><textarea rows="12" id="expBox">${esc(json)}</textarea>
+    <div class="actions"><button class="btn" id="expCopy">复制</button><button class="btn primary" id="expDone">关闭</button></div>`);
+  $("#expCopy").onclick = () => { $("#expBox").select(); document.execCommand("copy"); toast("已复制"); };
+  $("#expDone").onclick = closeSheet;
+};
+
+$("#btnImport").onclick = () => {
+  showSheet(`<h3>导入（粘贴 JSON，追加合并）</h3><textarea rows="8" id="impBox" placeholder="[{\\"name\\":\\"...\\",\\"body\\":\\"...\\"}]"></textarea>
+    <div class="actions"><button class="btn" id="impCancel">取消</button><button class="btn primary" id="impOk">导入</button></div>`);
+  $("#impCancel").onclick = closeSheet;
+  $("#impOk").onclick = () => {
+    try {
+      const arr = JSON.parse($("#impBox").value);
+      if (!Array.isArray(arr)) throw new Error("顶层需要是数组");
+      arr.forEach(x => { if (x && x.name && x.body) state.items.push({ ...x, id: uid(), kind: x.kind || "tpl" }); });
+      saveItems(); closeSheet(); render(); toast("已导入");
+    } catch (err) { toast("JSON 无效：" + err.message, 3000); }
+  };
+};
+
+$("#btnReset").onclick = () => {
+  if (!confirm("恢复为默认 8 条（会清空手工改动）？")) return;
+  state.items = (window.SEED || []).map(x => ({ ...x, id: uid() }));
+  state.items.forEach(x => { x.kind = x.kind || "tpl"; });
+  saveItems(); render(); toast("已恢复默认");
+};
+
+/* ---------------- 启动 ---------------- */
+function boot() {
+  loadItems();
+  const pill = $("#mode");
+  if (isCompose()) { pill.textContent = "已连接 Outlook"; pill.className = "pill ok"; }
+  else { pill.textContent = "预览模式"; pill.className = "pill warn"; }
+  render();
+  const h = (location.hash || "").replace("#", "");
+  if (h === "snip" || h === "edit") {
+    const b = document.querySelector(`nav button[data-tab="${h}"]`);
+    if (b) b.click();
+  }
+}
+
+if (typeof Office !== "undefined" && Office.onReady) {
+  Office.onReady(() => boot());
+  setTimeout(() => { if (!state.items.length) boot(); }, 1500);
+} else {
+  document.addEventListener("DOMContentLoaded", boot);
+}
+</script>
+</body>
+</html>
