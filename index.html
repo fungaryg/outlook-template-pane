@@ -92,6 +92,7 @@
 <nav>
   <button data-tab="tpl" class="on">模板</button>
   <button data-tab="snip">片段</button>
+  <button data-tab="check">检查</button>
   <button data-tab="edit">维护</button>
 </nav>
 
@@ -104,6 +105,23 @@
   <section id="view-snip" hidden>
     <div class="toolbar"><span class="hint" id="snipCount"></span><span class="hint">短句，直接插入</span></div>
     <div id="snipList" class="list"></div>
+  </section>
+
+  <section id="view-check" hidden>
+    <div class="toolbar"><span class="hint">发出去之前，扫一遍收件人 / 主题 / 附件</span></div>
+    <button class="btn primary" id="btnCheck" style="width:100%;margin-bottom:8px">检查这封邮件</button>
+    <div id="checkOut" class="list"></div>
+    <div id="checkRuleBox" class="divider" hidden</div>
+    <div id="checkRules" hidden>
+      <div class="field">
+        <label>附件关键词（正文出现但没附件就会提醒，逗号分隔）</label>
+        <input type="text" id="attachWords" value="attach,attached,attachment,enclosed,see the attached,请见附件,附件,随附,附上">
+      </div>
+      <div class="field">
+        <label>本单位域名（收件人在此之外会单独列出）</label>
+        <input type="text" id="myDomain" value="">
+      </div>
+    </div>
   </section>
 
   <section id="view-edit" hidden>
@@ -121,7 +139,7 @@
 
 <footer>
   <span id="storageInfo">本地存储</span>
-  <span>v1.1</span>
+  <span>v1.2</span>
 </footer>
 
 <script src="seed.js"></script>
@@ -222,6 +240,7 @@ function render() {
   $("#snipCount").textContent = `${snip.length} 条片段`;
 
   const list = filtered();
+  if (state.tab === "check") { $("#tplCount").textContent = `${tpl.length} 条模板`; updateStorageInfo(); return; }
   const box = state.tab === "snip" ? $("#snipList") : $("#tplList");
   box.innerHTML = list.length ? list.map(cardHtml).join("")
     : `<div class="empty">${state.q ? "没有匹配的内容" : "这里还是空的，去“维护”里加一条"}</div>`;
@@ -376,7 +395,7 @@ document.querySelector("nav").addEventListener("click", e => {
   const b = e.target.closest("button[data-tab]"); if (!b) return;
   state.tab = b.dataset.tab;
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  ["tpl", "snip", "edit"].forEach(t => { $("#view-" + t).hidden = t !== state.tab; });
+  ["tpl", "snip", "check", "edit"].forEach(t => { $("#view-" + t).hidden = t !== state.tab; });
   render();
 });
 
@@ -460,15 +479,106 @@ $("#btnReset").onclick = () => {
   }, "恢复默认");
 };
 
+/* ---------------- 发送前检查 ---------------- */
+const CK_KEY = "check.rules.v1";
+
+function loadCheckRules() {
+  let r = {};
+  try { r = JSON.parse(localStorage.getItem(CK_KEY) || "{}") || {}; } catch (e) {}
+  if (r.attachWords) $("#attachWords").value = r.attachWords;
+  $("#myDomain").value = r.myDomain || "";
+  if (!r.myDomain && inOffice()) {
+    try { $("#myDomain").value = (Office.context.mailbox.userProfile.emailAddress || "").split("@")[1] || ""; } catch (e) {}
+  }
+  $("#checkRules").hidden = false;
+  $("#checkRuleBox").hidden = false;
+}
+
+function saveCheckRules() {
+  try {
+    localStorage.setItem(CK_KEY, JSON.stringify({
+      attachWords: $("#attachWords").value,
+      myDomain: $("#myDomain").value
+    }));
+  } catch (e) {}
+}
+
+function runCheck() {
+  const out = $("#checkOut");
+  if (!isCompose()) {
+    out.innerHTML = `<div class="empty">预览模式：请在 Outlook 撰写窗口里用</div>`;
+    return;
+  }
+  out.innerHTML = `<div class="empty">检查中…</div>`;
+  const mail = Office.context.mailbox.item;
+  const myDom = ($("#myDomain").value.trim() || "").toLowerCase();
+  const words = $("#attachWords").value.split(/[,，]/).map(s => s.trim().toLowerCase()).filter(Boolean);
+  const addr = a => (Array.isArray(a) ? a : []).map(x => (x && x.emailAddress) || "").filter(Boolean);
+  const to = addr(mail.to), cc = addr(mail.cc), bcc = addr(mail.bcc);
+  const subject = String(mail.subject || "").trim();
+  const atts = Array.isArray(mail.attachments) ? mail.attachments : [];
+
+  mail.body.getAsync(Office.CoercionType.Text, res => {
+    const body = res.status === Office.AsyncResultStatus.Succeeded ? String(res.value || "") : "";
+    const low = body.toLowerCase();
+    const rows = [];
+    const add = (lv, t, d) => rows.push({ lv, t, d: d || "" });
+
+    const all = to.concat(cc, bcc);
+    if (!all.length) add("err", "没有收件人", "这封邮件发不出去，先填收件人。");
+    else {
+      if (!to.length) add("warn", "主收件人是空的", "只有抄送/密送，容易被当成误操作。");
+      if (all.length > 8) add("warn", `收件人共 ${all.length} 个`, "确认是否需要群发；对外群发建议改密送。");
+      const ext = all.filter(e => {
+        const d = (e.split("@")[1] || "").toLowerCase();
+        return !myDom || d !== myDom;
+      });
+      if (myDom && ext.length) add("warn", `外部收件人 ${ext.length} 个`, ext.slice(0, 6).join("  ") + (ext.length > 6 ? " …" : ""));
+    }
+
+    if (!subject) add("err", "主题是空的", "空主题的邮件在对方列表里几乎不可读。");
+    else if (/^(re|fw|fwd)\s*[:：]\s*$/i.test(subject)) add("warn", "主题只有 Re:/FW:", "补一句这是关于什么事。");
+    else if (subject.length > 90) add("warn", `主题偏长（${subject.length} 字符）`, "手机端会被截断。");
+
+    if (!body.trim()) add("warn", "正文是空的", "只发附件也建议留一句话说明。");
+    else {
+      const hit = words.filter(w => low.includes(w));
+      if (hit.length && !atts.length) {
+        add("err", "正文说了有附件，但没挂附件", "命中：" + hit.slice(0, 3).join(" / "));
+      }
+    }
+
+    if (atts.length) add("ok", `已挂 ${atts.length} 个附件`, atts.slice(0, 4).map(a => a.name).join("  ") + (atts.length > 4 ? " …" : ""));
+    if (!rows.some(r => r.lv === "err")) {
+      if (!rows.some(r => r.lv === "warn")) add("ok", "没发现问题", "收件人、主题、附件都齐了。");
+    }
+    rows.sort((a, b) => ({ err: 0, warn: 1, ok: 2 }[a.lv] - { err: 0, warn: 1, ok: 2 }[b.lv]));
+
+    out.innerHTML = rows.map(r => {
+      const c = r.lv === "err" ? "#b42318" : r.lv === "warn" ? "#b54708" : "#067647";
+      const bg = r.lv === "err" ? "#fef3f2" : r.lv === "warn" ? "#fffaeb" : "#ecfdf3";
+      const lb = r.lv === "err" ? "必须改" : r.lv === "warn" ? "看一下" : "没问题";
+      return `<div class="card" style="cursor:default;border-left:3px solid ${c};background:${bg}">
+        <div class="top"><span class="tag" style="color:${c};background:#fff">${lb}</span><span class="name">${esc(r.t)}</span></div>
+        ${r.d ? `<div class="prev">${esc(r.d)}</div>` : ""}
+      </div>`;
+    }).join("");
+  });
+}
+
 /* ---------------- 启动 ---------------- */
 function boot() {
   loadItems();
+  $("#btnCheck").onclick = runCheck;
+  $("#attachWords").onchange = saveCheckRules;
+  $("#myDomain").onchange = saveCheckRules;
+  loadCheckRules();
   const pill = $("#mode");
   if (isCompose()) { pill.textContent = "已连接 Outlook"; pill.className = "pill ok"; }
   else { pill.textContent = "预览模式"; pill.className = "pill warn"; }
   render();
   const h = (location.hash || "").replace("#", "");
-  if (h === "snip" || h === "edit") {
+  if (h === "snip" || h === "check" || h === "edit") {
     const b = document.querySelector(`nav button[data-tab="${h}"]`);
     if (b) b.click();
   }
