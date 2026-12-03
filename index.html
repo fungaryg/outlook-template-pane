@@ -53,6 +53,8 @@
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   .btn.primary:hover{background:#115ea3}
   .btn.danger{color:var(--danger);border-color:#f3d5d2}
+  .btn.red{background:var(--danger);border-color:var(--danger);color:#fff}
+  .btn.red:hover{background:#912018}
   .btn.sm{padding:2px 7px;font-size:12px}
   .toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
   .toolbar .btn{flex:0 0 auto}
@@ -62,6 +64,7 @@
   .sheet{
     position:fixed;inset:0;background:rgba(16,24,40,.38);display:flex;align-items:flex-end;z-index:20
   }
+  .sheet[hidden]{display:none!important}
   .sheet .inner{
     background:#fff;width:100%;max-height:88%;overflow:auto;border-radius:12px 12px 0 0;padding:12px 14px 0;
     box-shadow:0 -8px 24px rgba(16,24,40,.16)
@@ -118,7 +121,7 @@
 
 <footer>
   <span id="storageInfo">本地存储</span>
-  <span>v1.0</span>
+  <span>v1.1</span>
 </footer>
 
 <script src="seed.js"></script>
@@ -342,7 +345,7 @@ function openEditor(item) {
 function showSheet(html) {
   let s = $("#sheet");
   if (!s) {
-    s = document.createElement("div"); s.id = "sheet"; s.className = "sheet";
+    s = document.createElement("div"); s.id = "sheet"; s.className = "sheet"; s.hidden = true;
     s.innerHTML = `<div class="inner"></div>`;
     s.addEventListener("click", e => { if (e.target === s) closeSheet(); });
     document.body.appendChild(s);
@@ -350,7 +353,23 @@ function showSheet(html) {
   s.querySelector(".inner").innerHTML = html;
   s.hidden = false;
 }
-function closeSheet() { const s = $("#sheet"); if (s) s.hidden = true; }
+function closeSheet() {
+  const s = $("#sheet");
+  if (!s) return;
+  s.hidden = true;
+  s.querySelector(".inner").innerHTML = "";
+}
+
+/* Office 加载项里 window.confirm 被宿主屏蔽（永远返回 false），改用面板内确认 */
+function askConfirm(title, onOk, okLabel) {
+  showSheet(`<h3>${esc(title)}</h3>
+    <div class="actions">
+      <button class="btn" id="cfNo">取消</button>
+      <button class="btn red" id="cfYes">${esc(okLabel || "确定")}</button>
+    </div>`);
+  $("#cfNo").onclick = closeSheet;
+  $("#cfYes").onclick = () => { closeSheet(); onOk(); };
+}
 
 /* ---------------- 事件 ---------------- */
 document.querySelector("nav").addEventListener("click", e => {
@@ -374,11 +393,13 @@ $("#q").addEventListener("input", e => { state.q = e.target.value; render(); });
 $("#editList").addEventListener("click", e => {
   const b = e.target.closest("button[data-act]"); if (!b) return;
   const it = state.items.find(x => x.id === b.dataset.id);
+  if (!it) return;
   if (b.dataset.act === "edit") openEditor(it);
   if (b.dataset.act === "del") {
-    if (!confirm(`删除「${it.name}」？`)) return;
-    state.items = state.items.filter(x => x.id !== it.id);
-    saveItems(); render();
+    askConfirm(`删除「${it.name}」？`, () => {
+      state.items = state.items.filter(x => x.id !== it.id);
+      saveItems(); render(); toast("已删除");
+    }, "删除");
   }
 });
 
@@ -388,29 +409,55 @@ $("#btnExport").onclick = () => {
   const json = JSON.stringify(state.items, null, 2);
   showSheet(`<h3>导出（全选复制）</h3><textarea rows="12" id="expBox">${esc(json)}</textarea>
     <div class="actions"><button class="btn" id="expCopy">复制</button><button class="btn primary" id="expDone">关闭</button></div>`);
-  $("#expCopy").onclick = () => { $("#expBox").select(); document.execCommand("copy"); toast("已复制"); };
+  $("#expCopy").onclick = () => {
+    const box = $("#expBox");
+    box.focus(); box.select();
+    try { box.setSelectionRange(0, box.value.length); } catch (e) {}
+    const ok = () => toast("已复制");
+    const fallback = () => { try { document.execCommand("copy"); ok(); } catch (e) { toast("复制被拦截，请手动 Ctrl+C", 2600); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(box.value).then(ok).catch(fallback);
+    } else { fallback(); }
+  };
   $("#expDone").onclick = closeSheet;
 };
 
 $("#btnImport").onclick = () => {
-  showSheet(`<h3>导入（粘贴 JSON，追加合并）</h3><textarea rows="8" id="impBox" placeholder="[{\\"name\\":\\"...\\",\\"body\\":\\"...\\"}]"></textarea>
+  showSheet(`<h3>导入（粘贴 JSON，追加合并）</h3>
+    <div class="field"><textarea rows="8" id="impBox" placeholder="[{&quot;name&quot;:&quot;...&quot;,&quot;body&quot;:&quot;...&quot;}]"></textarea></div>
     <div class="actions"><button class="btn" id="impCancel">取消</button><button class="btn primary" id="impOk">导入</button></div>`);
   $("#impCancel").onclick = closeSheet;
   $("#impOk").onclick = () => {
+    let arr;
     try {
-      const arr = JSON.parse($("#impBox").value);
-      if (!Array.isArray(arr)) throw new Error("顶层需要是数组");
-      arr.forEach(x => { if (x && x.name && x.body) state.items.push({ ...x, id: uid(), kind: x.kind || "tpl" }); });
-      saveItems(); closeSheet(); render(); toast("已导入");
-    } catch (err) { toast("JSON 无效：" + err.message, 3000); }
+      const txt = String($("#impBox").value || "").replace(/^\uFEFF/, "").trim();
+      if (!txt) throw new Error("内容是空的");
+      const data = JSON.parse(txt);
+      arr = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
+      if (!arr) throw new Error("顶层需要是数组（或 {items:[...]}）");
+    } catch (err) {
+      toast("JSON 无效：" + err.message, 3200);
+      return;
+    }
+    let added = 0;
+    arr.forEach(x => {
+      if (x && x.name && x.body) {
+        const item = { ...x, id: uid(), kind: x.kind === "snip" ? "snip" : "tpl" };
+        state.items.push(item); added++;
+      }
+    });
+    closeSheet();
+    if (added) { saveItems(); render(); toast(`已导入 ${added} 条`); }
+    else { toast("没有可用条目（需要 name 和 body）", 3000); }
   };
 };
 
 $("#btnReset").onclick = () => {
-  if (!confirm("恢复为默认 8 条（会清空手工改动）？")) return;
-  state.items = (window.SEED || []).map(x => ({ ...x, id: uid() }));
-  state.items.forEach(x => { x.kind = x.kind || "tpl"; });
-  saveItems(); render(); toast("已恢复默认");
+  askConfirm("恢复为默认模板？（会清空手工改动和已导入内容）", () => {
+    state.items = (window.SEED || []).map(x => ({ ...x, id: uid() }));
+    state.items.forEach(x => { x.kind = x.kind || "tpl"; });
+    saveItems(); render(); toast("已恢复默认");
+  }, "恢复默认");
 };
 
 /* ---------------- 启动 ---------------- */
