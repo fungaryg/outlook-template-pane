@@ -184,7 +184,7 @@
 
 <footer>
   <span id="storageInfo">本地存储</span>
-  <span>v1.5.0</span>
+  <span>v1.5.1</span>
 </footer>
 
 <script src="seed.js"></script>
@@ -377,7 +377,23 @@ function render() {
 /* ---------------- 插入字体 ---------------- */
 const FONT_KEY = "ins.font.v1";
 const FONT_DEF = { mode: "auto", family: "Calibri", size: "11pt" };
-const FONT_FAMILIES = ["Calibri", "Aptos", "Arial", "Segoe UI", "微软雅黑", "宋体", "Times New Roman"];
+const FONT_FAMILIES = ["Calibri", "Aptos", "Arial", "Segoe UI", "Montserrat Medium", "Montserrat", "微软雅黑", "宋体", "Times New Roman"];
+/* 指定字体时补一条通用回退，机器上没装这个字体也不至于掉成衬线体 */
+function familyCss(name) {
+  const n = String(name || "").trim();
+  const map = {
+    "Calibri": "'Calibri',sans-serif",
+    "Aptos": "'Aptos',sans-serif",
+    "Arial": "'Arial',sans-serif",
+    "Segoe UI": "'Segoe UI',sans-serif",
+    "Montserrat Medium": "'Montserrat Medium','Montserrat',sans-serif",
+    "Montserrat": "'Montserrat',sans-serif",
+    "微软雅黑": "'微软雅黑','Microsoft YaHei',sans-serif",
+    "宋体": "'宋体',SimSun,serif",
+    "Times New Roman": "'Times New Roman',serif"
+  };
+  return map[n] || ("'" + n + "',sans-serif");
+}
 const FONT_SIZES = ["10pt", "10.5pt", "11pt", "12pt"];
 
 function loadFont() {
@@ -411,7 +427,7 @@ function detectBodyFont(cb) {
 
 function fontStyle(cb) {
   const f = state.font || FONT_DEF;
-  if (f.mode === "custom") return cb(`font-family:${f.family};font-size:${f.size};`);
+  if (f.mode === "custom") return cb(`font-family:${familyCss(f.family)};font-size:${f.size};`);
   detectBodyFont(det => {
     const fam = (det && det.family) || f.family;
     const size = (det && det.size) || f.size;
