@@ -168,7 +168,7 @@
 
 <footer>
   <span id="storageInfo">本地存储</span>
-  <span>v1.4.0</span>
+  <span>v1.4.1</span>
 </footer>
 
 <script src="seed.js"></script>
@@ -525,7 +525,7 @@ function togglePin(id) {
     }
     const c = e.target.closest(".card"); if (!c) return;
     const it = state.items.find(x => x.id === c.dataset.id); if (!it) return;
-    if (it.kind === "snip") insert(it, {}); else openFill(it);
+    if (it.kind === "snip" && !tokensOf(it.body).length) insert(it, {}); else openFill(it);
   });
 });
 
