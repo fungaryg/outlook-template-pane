@@ -61,6 +61,15 @@
   .grp .arrow{width:9px;display:inline-block;font-size:9px;color:var(--muted);transition:transform .12s}
   .grp.open .arrow{transform:rotate(90deg)}
   .grp .gcount{margin-left:auto;color:var(--muted);font-weight:400;font-size:11px}
+  .grp.pin{background:#fffaeb;border-color:#fedf89;color:#b54708}
+  .grp.pin .arrow{color:#b54708}
+  .grp .gp{color:#b54708;margin-right:4px}
+  .star{
+    flex:none;border:0;background:none;cursor:pointer;padding:0 2px;
+    font-size:13px;line-height:1;color:#c9ccd1
+  }
+  .star:hover{color:#e8a33d}
+  .star.on{color:#e8a33d}
   .grp + .card{margin-top:6px}
   .row{display:flex;gap:6px;align-items:center}
   .btn{
@@ -159,7 +168,7 @@
 
 <footer>
   <span id="storageInfo">本地存储</span>
-  <span>v1.3.3</span>
+  <span>v1.4.0</span>
 </footer>
 
 <script src="seed.js"></script>
@@ -265,18 +274,29 @@ function renderCats(el, list) {
     tags.map(t => `<button class="chip${state.cat === t ? " on" : ""}" data-cat="${esc(t)}">${esc(t)} ${counts[t]}</button>`).join("");
 }
 
+const PIN_GRP = "★ 常用";
+const grpOpen = t => (t === PIN_GRP ? state.open[t] !== false : !!state.open[t]);
+
+function grpHtml(title, items, pin, pinnedHere) {
+  const open = grpOpen(title);
+  const gp = (pinnedHere && !pin) ? `<span class="gp">★${pinnedHere}</span>` : "";
+  return `<div class="grp${pin ? " pin" : ""}${open ? " open" : ""}" data-grp="${esc(title)}">` +
+    `<span class="arrow">▶</span><span>${esc(title)}</span>` +
+    `<span class="gcount">${gp}${items.length}</span></div>` +
+    (open ? items.map(cardHtml).join("") : "");
+}
+
 function listHtml(list) {
   if (!list.length) return `<div class="empty">${state.q ? "没有匹配的内容" : "这里还是空的，去“维护”里加一条"}</div>`;
   if (!state.q && !state.cat) {
-    const groups = {};
-    list.forEach(it => { const t = it.tag || "未分类"; (groups[t] = groups[t] || []).push(it); });
+    const pinned = list.filter(it => it.pin);
+    const rest = list.filter(it => !it.pin);
+    const groups = {}; const pinByTag = {};
+    pinned.forEach(it => { const t = it.tag || "未分类"; pinByTag[t] = (pinByTag[t] || 0) + 1; });
+    rest.forEach(it => { const t = it.tag || "未分类"; (groups[t] = groups[t] || []).push(it); });
     const tags = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length || a.localeCompare(b, "zh"));
-    return tags.map(t => {
-      const open = !!state.open[t];
-      return `<div class="grp${open ? " open" : ""}" data-grp="${esc(t)}">` +
-        `<span class="arrow">▶</span><span>${esc(t)}</span><span class="gcount">${groups[t].length}</span></div>` +
-        (open ? groups[t].map(cardHtml).join("") : "");
-    }).join("");
+    return (pinned.length ? grpHtml(PIN_GRP, pinned, true) : "") +
+      tags.map(t => grpHtml(t, groups[t], false, pinByTag[t] || 0)).join("");
   }
   return list.map(cardHtml).join("");
 }
@@ -289,6 +309,7 @@ function cardHtml(it) {
     <div class="top">
       ${it.tag ? `<span class="tag">${esc(it.tag)}</span>` : ""}
       <span class="name">${esc(title)}</span>
+      <button class="star${it.pin ? " on" : ""}" data-pin="${it.id}" title="${it.pin ? "取消置顶" : "置顶到常用"}">${it.pin ? "★" : "☆"}</button>
     </div>
     ${isSnip ? "" : `<div class="prev">${esc(previewOf(it.body))}</div>`}
     <div class="meta">${n ? n + " 个待填字段" : (isSnip ? "点一下插入" : "直接插入")}${it.subject ? " · 带主题" : ""}</div>
@@ -329,6 +350,7 @@ function render() {
         <div class="prev">${esc(previewOf(it.body))}</div>
         <div class="row" style="margin-top:6px">
           <button class="btn sm" data-act="edit" data-id="${it.id}">编辑</button>
+          <button class="btn sm" data-act="pin" data-id="${it.id}">${it.pin ? "★ 取消置顶" : "☆ 置顶"}</button>
           <button class="btn sm danger" data-act="del" data-id="${it.id}">删除</button>
         </div>
       </div>`).join("") || `<div class="empty">暂无内容</div>`;
@@ -426,6 +448,7 @@ function openEditor(item) {
       id: it.id, name, tag: $("#eTag").value.trim(),
       kind: $("#eKind").value, subject: $("#eSubject").value.trim(), body
     };
+    if (it.pin) data.pin = true;
     const i = state.items.findIndex(x => x.id === it.id);
     if (i >= 0) state.items[i] = data; else state.items.push(data);
     saveItems(); closeSheet(); render();
@@ -483,12 +506,21 @@ $("#q").addEventListener("input", e => { state.q = e.target.value; render(); });
   }));
 });
 
+function togglePin(id) {
+  const it = state.items.find(x => x.id === id); if (!it) return;
+  it.pin = !it.pin;
+  saveItems(); render();
+  toast(it.pin ? "已置顶到「常用」" : "已取消置顶");
+}
+
 ["#tplList", "#snipList"].forEach(sel => {
   $(sel).addEventListener("click", e => {
+    const st = e.target.closest(".star[data-pin]");
+    if (st) { togglePin(st.dataset.pin); return; }
     const g = e.target.closest(".grp");
     if (g) {
       const t = g.dataset.grp;
-      state.open[t] = !state.open[t];
+      state.open[t] = !grpOpen(t);
       saveOpen(); render(); return;
     }
     const c = e.target.closest(".card"); if (!c) return;
@@ -502,6 +534,7 @@ $("#editList").addEventListener("click", e => {
   const it = state.items.find(x => x.id === b.dataset.id);
   if (!it) return;
   if (b.dataset.act === "edit") openEditor(it);
+  if (b.dataset.act === "pin") togglePin(it.id);
   if (b.dataset.act === "del") {
     askConfirm(`删除「${it.name}」？`, () => {
       state.items = state.items.filter(x => x.id !== it.id);
