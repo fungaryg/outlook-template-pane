@@ -158,7 +158,7 @@
 
 <footer>
   <span id="storageInfo">本地存储</span>
-  <span>v1.3</span>
+  <span>v1.3.1</span>
 </footer>
 
 <script src="seed.js"></script>
@@ -203,6 +203,12 @@ function loadItems() {
     saveItems();
   }
   state.items.forEach(it => { if (!it.id) it.id = uid(); it.kind = it.kind || "tpl"; });
+  // 迁移：片段原先统一挂“万能句”，改为按功能名细分，分类菜单才有意义
+  let migrated = false;
+  state.items.forEach(it => {
+    if (it.kind === "snip" && it.tag === "万能句" && it.name) { it.tag = String(it.name).trim(); migrated = true; }
+  });
+  if (migrated) saveItems();
 }
 
 function saveItems() {
