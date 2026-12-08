@@ -184,7 +184,7 @@
 
 <footer>
   <span id="storageInfo">本地存储</span>
-  <span>v1.5.1</span>
+  <span>v1.5.2</span>
 </footer>
 
 <script src="seed.js"></script>
@@ -378,22 +378,6 @@ function render() {
 const FONT_KEY = "ins.font.v1";
 const FONT_DEF = { mode: "auto", family: "Calibri", size: "11pt" };
 const FONT_FAMILIES = ["Calibri", "Aptos", "Arial", "Segoe UI", "Montserrat Medium", "Montserrat", "微软雅黑", "宋体", "Times New Roman"];
-/* 指定字体时补一条通用回退，机器上没装这个字体也不至于掉成衬线体 */
-function familyCss(name) {
-  const n = String(name || "").trim();
-  const map = {
-    "Calibri": "'Calibri',sans-serif",
-    "Aptos": "'Aptos',sans-serif",
-    "Arial": "'Arial',sans-serif",
-    "Segoe UI": "'Segoe UI',sans-serif",
-    "Montserrat Medium": "'Montserrat Medium','Montserrat',sans-serif",
-    "Montserrat": "'Montserrat',sans-serif",
-    "微软雅黑": "'微软雅黑','Microsoft YaHei',sans-serif",
-    "宋体": "'宋体',SimSun,serif",
-    "Times New Roman": "'Times New Roman',serif"
-  };
-  return map[n] || ("'" + n + "',sans-serif");
-}
 const FONT_SIZES = ["10pt", "10.5pt", "11pt", "12pt"];
 
 function loadFont() {
@@ -425,13 +409,27 @@ function detectBodyFont(cb) {
   } catch (e) { cb(null); }
 }
 
+/* 取列表里的第一个字族名（去掉引号和后面的回退项） */
+function firstFamily(s) {
+  const raw = String(s || "").split(",")[0].trim().replace(/^["']|["']$/g, "");
+  return raw || "Calibri";
+}
+/* Word 认这一套：style 用单引号包，字体名用双引号，并补一个通用回退 */
+function wordMarkup(inner, family, size) {
+  const fam = firstFamily(family);
+  const generic = /宋体|SimSun|Times|serif/i.test(fam) ? "serif" : "sans-serif";
+  const style = `font-family:"${fam}",${generic};font-size:${size || "11pt"};`;
+  return `<span style='${style}'><font face="${fam}">${inner}</font></span>`;
+}
+
 function fontStyle(cb) {
   const f = state.font || FONT_DEF;
-  if (f.mode === "custom") return cb(`font-family:${familyCss(f.family)};font-size:${f.size};`);
+  if (f.mode === "custom") return cb({ family: f.family, size: f.size });
   detectBodyFont(det => {
-    const fam = (det && det.family) || f.family;
-    const size = (det && det.size) || f.size;
-    cb(`font-family:${fam};font-size:${size};`);
+    cb({
+      family: (det && det.family) || f.family,
+      size: (det && det.size) || f.size
+    });
   });
 }
 
@@ -476,9 +474,10 @@ function insert(item, vals) {
   const inner = bodyToHtml(item.body, vals || {});
   if (!isCompose()) { toast("浏览器预览模式：未连接 Outlook，不会真的插入", 2400); return; }
   const mail = Office.context.mailbox.item;
-  fontStyle(style => {
-    /* 不套字体会被 Outlook 用 Times New Roman 12pt 渲染，所以显式包一层 span */
-    const html = `<span style="${String(style).replace(/"/g, "'")}">${inner}</span>`;
+  fontStyle(font => {
+    /* 不套字体会被 Outlook 用 Times New Roman 12pt 渲染；
+       这里按 Word 自己导出的写法包，双保险：CSS 字体 + <font face> */
+    const html = wordMarkup(inner, font.family, font.size);
     mail.body.setSelectedDataAsync(html, { coercionType: Office.CoercionType.Html }, res => {
       if (res.status !== Office.AsyncResultStatus.Succeeded) {
         toast("插入失败：" + (res.error && res.error.message || "未知错误"), 3000); return;
