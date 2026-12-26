@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>邮件模板助手</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <!-- Office.js CDN -->
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body data-theme="light">
+  <div class="app">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btnBack" class="icon-btn hidden" type="button" title="返回列表 (Esc)" aria-label="返回列表">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 3L5 8l5 5" />
+          </svg>
+        </button>
+        <h1 id="headerTitle" class="app-title">邮件模板</h1>
+      </div>
+      <div class="topbar-actions" id="headerActions">
+        <button id="btnToggleDensity" class="icon-btn" type="button" title="切换紧凑/卡片视图" aria-label="切换视图密度">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+          </svg>
+        </button>
+        <button id="btnNew" class="icon-btn primary-ghost" type="button" title="新建模板/短语" aria-label="新建模板">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M8 3v10M3 8h10" />
+          </svg>
+        </button>
+        <button id="btnSettings" class="icon-btn" type="button" title="字体样式与设置" aria-label="设置">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="8" cy="8" r="2.2" />
+            <path d="M13.4 9.7l-1 .4a4.7 4.7 0 01-.5 1.2l.4 1a.6.6 0 01-.1.7l-.9.9a.6.6 0 01-.7.1l-1-.4a4.7 4.7 0 01-1.2.5l-.4 1a.6.6 0 01-.6.4H7.4a.6.6 0 01-.6-.4l-.4-1a4.7 4.7 0 01-1.2-.5l-1 .4a.6.6 0 01-.7-.1l-.9-.9a.6.6 0 01-.1-.7l.4-1a4.7 4.7 0 01-.5-1.2l-1-.4A.6.6 0 011 9.1V7.9a.6.6 0 01.4-.6l1-.4c.1-.4.3-.8.5-1.2l-.4-1a.6.6 0 01.1-.7l.9-.9a.6.6 0 01.7-.1l1 .4c.4-.2.8-.4 1.2-.5l.4-1a.6.6 0 01.6-.4h1.2a.6.6 0 01.6.4l.4 1c.4.1.8.3 1.2.5l1-.4a.6.6 0 01.7.1l.9.9a.6.6 0 01.1.7l-.4 1c.2.4.4.8.5 1.2l1 .4a.6.6 0 01.4.6v1.2a.6.6 0 01-.4.6z" transform="translate(0,-0.4) scale(0.95) translate(0.4,0.4)" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 非 Outlook 环境提示条（仅预览模式显示） -->
+    <div id="previewBanner" class="banner hidden">
+      当前为浏览器预览模式：点击「插入」可复制带样式内容到剪贴板。
+    </div>
+
+    <!-- seed.js 新预设自动提醒条 -->
+    <div id="seedUpdateBanner" class="banner banner-update hidden">
+      <span id="seedUpdateText"></span>
+      <div class="banner-actions">
+        <button id="btnMergeNewSeed" class="banner-link" type="button">一键合并</button>
+        <button id="btnDismissSeed" class="banner-close" type="button" title="本次忽略" aria-label="忽略">×</button>
+      </div>
+    </div>
+
+    <!-- 主列表视图 -->
+    <main id="viewList" class="view view-list">
+      <div class="controls-sticky">
+        <!-- 类型切换 -->
+        <div class="segmented" role="tablist" aria-label="类型筛选">
+          <button type="button" class="seg-btn active" data-kind="all">全部</button>
+          <button type="button" class="seg-btn" data-kind="tpl">模板</button>
+          <button type="button" class="seg-btn" data-kind="snip">短语</button>
+        </div>
+
+        <!-- 搜索 -->
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <circle cx="7" cy="7" r="4.5" />
+            <path d="M10.5 10.5L14 14" />
+          </svg>
+          <input id="searchInput" type="search" placeholder="搜索名称/标签/正文（空格分词，/ 聚焦）" autocomplete="off" />
+          <button id="btnClearSearch" class="clear-btn hidden" type="button" title="清空" aria-label="清空搜索">×</button>
+        </div>
+
+        <!-- 标签筛选 -->
+        <div id="tagStrip" class="tag-strip" aria-label="标签筛选"></div>
+      </div>
+
+      <div id="listContainer" class="card-list"></div>
+      <div id="emptyState" class="empty-state hidden">
+        <p id="emptyStateText">没有匹配的模板或短语</p>
+        <button id="btnResetFilters" class="btn btn-secondary btn-sm" type="button">清除筛选</button>
+      </div>
+    </main>
+
+    <!-- 变量填写视图 -->
+    <section id="viewVars" class="view hidden">
+      <div class="panel-section">
+        <div class="vars-header-row">
+          <div class="vars-header">
+            <div id="varsTplName" class="vars-title"></div>
+            <div class="vars-hint">已自动沿用上次输入值；Ctrl+Enter 直接插入。</div>
+          </div>
+          <button id="btnVarsClearAll" class="btn btn-secondary btn-xs" type="button">清空全部</button>
+        </div>
+        <div id="varsFields" class="vars-fields"></div>
+      </div>
+
+      <div class="panel-section">
+        <label class="section-label">插入预览</label>
+        <div id="varsPreview" class="style-preview-box"></div>
+      </div>
+
+      <div class="sticky-footer">
+        <select id="varsInsertMode" class="select select-compact" aria-label="插入位置">
+          <option value="cursor">光标处插入</option>
+          <option value="prepend">插入到开头</option>
+          <option value="replace">替换全文</option>
+        </select>
+        <button id="btnVarsRawInsert" class="btn btn-secondary" type="button">原样插入</button>
+        <button id="btnVarsConfirmInsert" class="btn btn-primary" type="button">填入并插入</button>
+      </div>
+    </section>
+
+    <!-- 预览视图 -->
+    <section id="viewPreview" class="view hidden">
+      <div class="panel-section">
+        <div class="meta-row">
+          <span id="previewKindBadge" class="badge"></span>
+          <span id="previewTagBadge" class="badge badge-muted"></span>
+        </div>
+        <div id="previewSubjectRow" class="preview-meta hidden">
+          <strong>默认主题：</strong><span id="previewSubject"></span>
+        </div>
+        <div id="previewCcRow" class="preview-meta hidden">
+          <strong>默认抄送：</strong><span id="previewCc"></span>
+        </div>
+      </div>
+      <div class="panel-section">
+        <label class="section-label">正文预览（按当前字体样式渲染）</label>
+        <div id="previewBody" class="style-preview-box"></div>
+      </div>
+      <div class="sticky-footer">
+        <button id="btnPreviewEdit" class="btn btn-secondary" type="button">编辑</button>
+        <button id="btnPreviewInsert" class="btn btn-primary" type="button">插入正文</button>
+      </div>
+    </section>
+
+    <!-- 新建/编辑视图 -->
+    <section id="viewEditor" class="view hidden">
+      <form id="editorForm" class="editor-form">
+        <div class="field">
+          <label for="edName">名称 *</label>
+          <input id="edName" type="text" required placeholder="例如：跟进邮件 / 回复确认" />
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="edKind">类型</label>
+            <select id="edKind" class="select">
+              <option value="tpl">模板 (tpl)</option>
+              <option value="snip">短语 (snip)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="edTag">标签</label>
+            <input id="edTag" type="text" list="tagDatalist" placeholder="如：跟进 / 签字" />
+            <datalist id="tagDatalist"></datalist>
+          </div>
+        </div>
+
+        <details class="fold-block">
+          <summary>可选：预设主题与抄送（插入时按需联动）</summary>
+          <div class="fold-inner">
+            <div class="field">
+              <label for="edSubject">默认主题</label>
+              <input id="edSubject" type="text" placeholder="留空则不修改邮件主题" />
+            </div>
+            <div class="field">
+              <label for="edCc">默认抄送（多个用分号分隔）</label>
+              <input id="edCc" type="text" placeholder="example@company.com" />
+            </div>
+          </div>
+        </details>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="edBody">正文 *</label>
+            <label class="inline-check">
+              <input id="edIsHtml" type="checkbox" />
+              <span>HTML 源码</span>
+            </label>
+          </div>
+
+          <!-- 极简快捷工具栏：格式 + 常用变量芯片 -->
+          <div class="mini-toolbar" aria-label="快捷工具栏">
+            <button type="button" class="tb-btn" data-fmt="bold" title="加粗选中文字（自动开启 HTML 模式）"><strong>B</strong></button>
+            <button type="button" class="tb-btn tb-red" data-fmt="red" title="标红选中文字（自动开启 HTML 模式）">红字</button>
+            <button type="button" class="tb-btn tb-hl" data-fmt="hl" title="高亮选中文字（自动开启 HTML 模式）">高亮</button>
+            <span class="tb-sep"></span>
+            <button type="button" class="tb-chip" data-var="{DATE}">+{DATE}</button>
+            <button type="button" class="tb-chip" data-var="{TIME}">+{TIME}</button>
+            <button type="button" class="tb-chip" data-var="{RECIPIENT}">+{RECIPIENT}</button>
+            <button type="button" class="tb-chip" data-var="{NAME}">+{NAME}</button>
+          </div>
+
+          <textarea id="edBody" rows="10" required placeholder="支持 {变量名} 或 {{变量名}} 占位符，例如 {NAME}、{DATE}"></textarea>
+          <div class="field-help">提示：纯文本换行将自动按「样式设置」中的字体、字号和行距转换为邮件 HTML。</div>
+        </div>
+
+        <div class="sticky-footer">
+          <button id="btnEdCancel" class="btn btn-secondary" type="button">取消</button>
+          <button class="btn btn-primary" type="submit">保存</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 字体样式与设置视图 -->
+    <section id="viewSettings" class="view hidden">
+      <div class="panel-section">
+        <div class="section-head">
+          <h2 class="section-title">插入字体样式</h2>
+          <label class="switch-row">
+            <input id="stUseCustomStyle" type="checkbox" />
+            <span>启用自定义样式</span>
+          </label>
+        </div>
+        <p class="section-desc">关闭时直接插入内容并跟随 Outlook 默认字体；开启后会在插入的 HTML 中写入内联样式，确保 Classic 客户端显示一致。</p>
+
+        <div id="styleControlsGroup" class="style-controls">
+          <div class="field-row">
+            <div class="field">
+              <label for="stFontFamily">字体</label>
+              <select id="stFontFamily" class="select">
+                <option value="Calibri,Arial,Microsoft YaHei,sans-serif">Calibri / 微软雅黑</option>
+                <option value="Arial,Microsoft YaHei,sans-serif">Arial / 微软雅黑</option>
+                <option value="Segoe UI,Microsoft YaHei,sans-serif">Segoe UI / 微软雅黑</option>
+                <option value="Microsoft YaHei,Arial,sans-serif">微软雅黑优先</option>
+                <option value="Verdana,Microsoft YaHei,sans-serif">Verdana</option>
+                <option value="Tahoma,Microsoft YaHei,sans-serif">Tahoma</option>
+                <option value="Times New Roman,SimSun,serif">Times New Roman / 宋体</option>
+                <option value="custom">自定义字体…</option>
+              </select>
+            </div>
+            <div class="field field-sm">
+              <label for="stFontSize">字号</label>
+              <select id="stFontSize" class="select">
+                <option value="9pt">9 pt</option>
+                <option value="10pt">10 pt</option>
+                <option value="10.5pt">10.5 pt</option>
+                <option value="11pt">11 pt</option>
+                <option value="12pt">12 pt</option>
+                <option value="13pt">13 pt</option>
+                <option value="14pt">14 pt</option>
+                <option value="16pt">16 pt</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="customFontRow" class="field hidden">
+            <label for="stCustomFont">自定义字体栈</label>
+            <input id="stCustomFont" type="text" placeholder="例如：Aptos,Calibri,Microsoft YaHei,sans-serif" />
+          </div>
+
+          <div class="field">
+            <label for="stColor">文字颜色</label>
+            <div class="color-row">
+              <input id="stColor" type="color" value="#000000" aria-label="选择文字颜色" />
+              <input id="stColorHex" type="text" value="#000000" maxlength="7" aria-label="颜色色值" />
+              <div class="swatches">
+                <button type="button" class="swatch" data-color="#000000" style="background:#000000" title="纯黑"></button>
+                <button type="button" class="swatch" data-color="#242424" style="background:#242424" title="深灰"></button>
+                <button type="button" class="swatch" data-color="#003366" style="background:#003366" title="商务深蓝"></button>
+                <button type="button" class="swatch" data-color="#0F6CBD" style="background:#0F6CBD" title="Outlook 蓝"></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="stLineHeight">行距</label>
+              <select id="stLineHeight" class="select">
+                <option value="1.15">紧凑 (1.15)</option>
+                <option value="1.3">标准 (1.3)</option>
+                <option value="1.5">舒适 (1.5)</option>
+                <option value="1.7">宽松 (1.7)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="stParagraphGap">空行/段间距</label>
+              <select id="stParagraphGap" class="select">
+                <option value="0pt">无额外间距 (0pt)</option>
+                <option value="6pt">6 pt</option>
+                <option value="10pt">10 pt</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <label class="section-label">实时效果预览</label>
+        <div id="settingsStylePreview" class="style-preview-box"></div>
+      </div>
+
+      <div class="panel-section">
+        <h2 class="section-title">插入与落款偏好</h2>
+        <div class="field-row">
+          <div class="field">
+            <label for="stInsertMode">默认插入位置</label>
+            <select id="stInsertMode" class="select">
+              <option value="cursor">光标处插入</option>
+              <option value="prepend">插入到邮件开头</option>
+              <option value="replace">替换全文</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="stPrependGap">开头插入末尾空行</label>
+            <select id="stPrependGap" class="select">
+              <option value="0">不加空行</option>
+              <option value="1">自动加 1 行</option>
+              <option value="2">自动加 2 行</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="stDateFormat">{DATE} 自动格式</label>
+            <select id="stDateFormat" class="select">
+              <option value="YYYY-MM-DD">2026-12-26</option>
+              <option value="DD MMM YYYY">26 Dec 2026</option>
+              <option value="DD/MM/YYYY">26/12/2026</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="stDensity">列表显示密度</label>
+            <select id="stDensity" class="select">
+              <option value="normal">卡片模式</option>
+              <option value="compact">紧凑单行</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="inline-check">
+          <input id="stAutoAppendSign" type="checkbox" />
+          <span>插入模板（tpl）时自动附带落款</span>
+        </label>
+        <div id="signSelectRow" class="field hidden">
+          <label for="stSignItemId">选择默认落款短语</label>
+          <select id="stSignItemId" class="select"></select>
+        </div>
+
+        <label class="inline-check">
+          <input id="stFillSubject" type="checkbox" />
+          <span>模板含默认主题时自动填入主题栏</span>
+        </label>
+        <label class="inline-check">
+          <input id="stFillCc" type="checkbox" />
+          <span>模板含默认抄送时自动追加到抄送栏</span>
+        </label>
+      </div>
+
+      <div class="panel-section">
+        <h2 class="section-title">数据备份与预设</h2>
+        <div class="btn-grid">
+          <button id="btnExport" class="btn btn-secondary" type="button">导出 JSON</button>
+          <button id="btnImport" class="btn btn-secondary" type="button">导入 JSON / JS</button>
+          <button id="btnRestoreSeed" class="btn btn-secondary" type="button">恢复默认预设</button>
+          <button id="btnClearVarMemory" class="btn btn-secondary" type="button">清空变量记忆</button>
+        </div>
+        <button id="btnResetStyle" class="btn btn-secondary btn-sm" type="button">重置字体样式为默认</button>
+        <input id="importFileInput" type="file" accept=".json,.js,application/json,text/javascript" class="hidden" />
+      </div>
+
+      <div class="panel-section">
+        <h2 class="section-title">界面外观</h2>
+        <div class="field">
+          <select id="stTheme" class="select">
+            <option value="auto">跟随 Office（默认浅色）</option>
+            <option value="light">始终浅色</option>
+            <option value="dark">始终深色</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sticky-footer">
+        <button id="btnSettingsSave" class="btn btn-primary" type="button" style="flex:1">保存设置</button>
+      </div>
+    </section>
+
+    <!-- 底部极简状态栏 -->
+    <footer class="statusbar">
+      <span id="statusCount">共 0 项</span>
+      <span id="statusStyleTag" class="status-pill">样式：自定义</span>
+    </footer>
+  </div>
+
+  <!-- 轻量 Toast 提示（支持带操作按钮：撤销 / 修改重填） -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="toastAction" class="toast-action hidden" type="button"></button>
+  </div>
+
+  <!-- 轻量确认弹窗 -->
+  <div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div id="modalTitle" class="modal-title"></div>
+      <div id="modalMessage" class="modal-message"></div>
+      <div class="modal-actions">
+        <button id="modalCancel" class="btn btn-secondary" type="button">取消</button>
+        <button id="modalConfirm" class="btn btn-primary" type="button">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./seed.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
